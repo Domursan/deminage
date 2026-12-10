@@ -118,13 +118,14 @@ button { font: inherit; cursor: pointer; }
 
 /* Stats */
 #screenStats { display: none; }
-.tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
-@media (max-width: 480px) { .tiles { grid-template-columns: repeat(2, 1fr); } }
+.tiles { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; }
+@media (max-width: 640px) { .tiles { grid-template-columns: repeat(2, 1fr); } }
 .tile { background: var(--panel2); border: 1px solid var(--border); border-radius: 8px; padding: 12px; text-align: center; }
-.tile b { display: block; font-size: 1.5em; font-variant-numeric: tabular-nums; }
-.tile span { color: var(--dim); font-size: .75em; }
+.tile b { display: block; font-size: 1.35em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.tile > span { color: var(--dim); font-size: .75em; }
 table { width: 100%; border-collapse: collapse; font-size: .88em; font-variant-numeric: tabular-nums; }
 th, td { padding: 8px 6px; border-bottom: 1px solid var(--border); text-align: center; }
+td { white-space: nowrap; }
 th { color: var(--dim); font-weight: 600; font-size: .85em; }
 td:first-child, th:first-child { text-align: left; }
 .bars { display: flex; flex-direction: column; gap: 5px; }
@@ -545,6 +546,8 @@ const fmtSec = s => s === null || s === undefined ? '—' : s >= 60
     ? Math.floor(s / 60) + ' min ' + String(Math.round(s % 60)).padStart(2, '0') + ' s'
     : s.toFixed(1).replace('.', ',') + ' s';
 const fmtNum = n => n === null ? '—' : n.toFixed(1).replace('.', ',');
+// réussies ÷ (ratées + abandons) ; « ∞ » si aucune défaite
+const ratio = (w, l) => !w && !l ? '—' : !l ? '∞' : (w / l).toFixed(2).replace('.', ',');
 function bestTime(wins) { return wins.length ? Math.min(...wins.map(g => g.time)) : null; }
 
 function streaks(games) {
@@ -555,9 +558,11 @@ function streaks(games) {
 
 function summary(list) {
     const wins = list.filter(g => g.won);
+    const losses = list.length - wins.length;
     return {
-        n: list.length, w: wins.length,
+        n: list.length, w: wins.length, l: losses,
         rate: pct(wins.length, list.length),
+        ratio: ratio(wins.length, losses),
         best: fmtSec(bestTime(wins)),
         avgT: fmtSec(avg(wins.map(g => g.time))),
         avgTries: fmtNum(avg(wins.map(g => g.tries))),
@@ -567,8 +572,8 @@ function summary(list) {
 
 function table(rows) {
     if (!rows.length) return '<div class="empty">Aucune partie pour l\'instant.</div>';
-    return `<table><tr><th></th><th>Parties</th><th>Réussite</th><th>Meilleur temps</th><th>Temps moyen</th><th>Essais moy.</th><th>Min essais</th></tr>` +
-        rows.map(([name, s]) => `<tr><td>${name}</td><td>${s.n}</td><td>${s.rate}</td><td>${s.best}</td><td>${s.avgT}</td><td>${s.avgTries}</td><td>${s.minTries}</td></tr>`).join('') +
+    return `<div style="overflow-x:auto"><table><tr><th></th><th>Parties</th><th>Réussies / perdues</th><th>Taux</th><th>Ratio</th><th>Meilleur temps</th><th>Temps moyen</th><th>Essais moy.</th><th>Min essais</th></tr>` +
+        rows.map(([name, s]) => `<tr><td>${name}</td><td>${s.n}</td><td><span class="win-t">${s.w}</span> / <span class="lose-t">${s.l}</span></td><td>${s.rate}</td><td>${s.ratio}</td><td>${s.best}</td><td>${s.avgT}</td><td>${s.avgTries}</td><td>${s.minTries}</td></tr>`).join('') +
         '</table>';
 }
 
@@ -578,9 +583,15 @@ function renderStats() {
     const st = streaks(games);
     const totalPlayed = games.reduce((t, g) => t + g.time, 0);
 
+    const lost = games.filter(g => !g.won && !g.gaveUp).length;
+    const gaveUp = games.filter(g => g.gaveUp).length;
     $('tiles').innerHTML = [
         [games.length, 'Parties'],
-        [pct(wins.length, games.length), 'Réussite'],
+        [`<span class="win-t">${wins.length}</span>`, 'Réussies'],
+        [`<span class="lose-t">${lost}</span> · <span class="lose-t">${gaveUp}</span>`, 'Ratées · Abandons'],
+        [pct(wins.length, games.length), 'Taux de réussite'],
+        [ratio(wins.length, lost + gaveUp), 'Ratio réussi / perdu'],
+        [fmtNum(avg(wins.map(g => g.tries))), 'Essais moyens'],
         [st.cur, 'Série en cours'],
         [st.best, 'Meilleure série'],
         [fmtSec(bestTime(wins)), 'Meilleur temps'],
