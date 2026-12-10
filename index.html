@@ -1,0 +1,688 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Déminage — Entraînement</title>
+<style>
+:root {
+    --bg: #0b0d12; --panel: #141821; --panel2: #1b2030; --border: #2a3142;
+    --text: #e6e9f0; --dim: #8a93a6; --accent: #3b82f6;
+    --green: #22c55e; --orange: #f59e0b; --red: #ef4444;
+    --radius: 10px;
+}
+* { box-sizing: border-box; }
+body {
+    margin: 0; min-height: 100vh; background: var(--bg); color: var(--text);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    display: flex; flex-direction: column; align-items: center; padding: 28px 16px 48px;
+}
+h1 { font-size: 1.35em; margin: 0; letter-spacing: .04em; }
+.sub { color: var(--dim); font-size: .85em; margin: 6px 0 22px; text-align: center; }
+.card {
+    background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius);
+    padding: 22px; width: 100%; max-width: 440px; display: flex; flex-direction: column; gap: 18px;
+}
+.wide { max-width: 760px; }
+.label { color: var(--dim); font-size: .75em; text-transform: uppercase; letter-spacing: .1em; text-align: center; }
+.row { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
+button { font: inherit; cursor: pointer; }
+.seg { display: flex; border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
+.seg button {
+    flex: 1; padding: 10px 0; background: var(--panel2); border: 0; color: var(--dim);
+    font-weight: 600; display: flex; flex-direction: column; gap: 3px; align-items: center; transition: all .15s;
+}
+.seg button small { font-weight: 400; font-size: .72em; }
+.seg button.on { background: rgba(59,130,246,.18); color: var(--text); }
+.seg button.on.hard { background: rgba(239,68,68,.16); color: #fca5a5; }
+.chip {
+    background: var(--panel2); border: 1px solid var(--border); color: var(--dim);
+    border-radius: 6px; padding: 6px 14px; font-size: .85em; transition: all .15s;
+}
+.chip.on { border-color: var(--accent); color: var(--text); background: rgba(59,130,246,.15); }
+.time-line { display: flex; align-items: center; gap: 10px; }
+.time-line input[type=range] { flex: 1; accent-color: var(--accent); }
+.time-line input[type=number] {
+    width: 64px; background: var(--panel2); border: 1px solid var(--border); color: var(--text);
+    border-radius: 6px; padding: 5px 6px; text-align: center; font: inherit;
+}
+.legend { display: flex; gap: 14px; justify-content: center; flex-wrap: wrap; font-size: .8em; color: var(--dim); }
+.dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 5px; }
+.btn-main {
+    background: var(--accent); color: #fff; border: 0; border-radius: var(--radius);
+    padding: 13px; font-weight: 700; letter-spacing: .05em; transition: opacity .15s;
+}
+.btn-main:hover { opacity: .88; }
+.btn-ghost {
+    background: var(--panel2); color: var(--text); border: 1px solid var(--border);
+    border-radius: var(--radius); padding: 10px 14px; font-weight: 600;
+}
+.btn-danger { color: #fca5a5; border-color: rgba(239,68,68,.4); }
+
+/* Jeu */
+#screenGame { display: none; }
+.topbar { display: flex; justify-content: space-between; align-items: center; font-size: .85em; color: var(--dim); }
+.badge { padding: 3px 10px; border-radius: 99px; font-size: .75em; font-weight: 700; }
+.badge.hard { background: rgba(239,68,68,.16); color: #fca5a5; }
+.badge.easy { background: rgba(59,130,246,.18); color: #93c5fd; }
+.timer-wrap { height: 8px; background: var(--panel2); border-radius: 99px; overflow: hidden; }
+.timer-bar { height: 100%; width: 100%; background: var(--accent); border-radius: 99px; transition: width .9s linear, background .5s; }
+.timer-bar.warn { background: var(--orange); } .timer-bar.danger { background: var(--red); }
+.timer-value { text-align: center; font-size: 1.6em; font-weight: 700; font-variant-numeric: tabular-nums; }
+.timer-value.warn { color: var(--orange); } .timer-value.danger { color: var(--red); }
+.cells { display: flex; gap: 8px; justify-content: center; }
+.cell {
+    width: 52px; height: 58px; border-radius: 8px; border: 2px solid var(--border);
+    display: flex; align-items: center; justify-content: center; font-size: 1.6em; font-weight: 700;
+    background: var(--panel2); position: relative; font-variant-numeric: tabular-nums;
+}
+.cell.c-green { background: rgba(34,197,94,.2); border-color: var(--green); }
+.cell.c-orange { background: rgba(245,158,11,.2); border-color: var(--orange); }
+.cell.c-red { background: rgba(239,68,68,.18); border-color: var(--red); }
+.cur { cursor: pointer; color: var(--dim); transition: border-color .12s; }
+.cur.filled { color: var(--text); }
+.cur.focus { border-color: var(--accent); }
+.cur.focus::after {
+    content: ''; position: absolute; bottom: 7px; left: 50%; transform: translateX(-50%);
+    width: 18px; height: 2px; background: var(--accent); animation: blink 1s step-end infinite;
+}
+.cur.locked { opacity: .45; cursor: not-allowed; }
+@keyframes blink { 50% { opacity: 0; } }
+@keyframes shake { 20%{transform:translateX(-7px)} 40%{transform:translateX(7px)} 60%{transform:translateX(-4px)} 80%{transform:translateX(4px)} }
+.shake { animation: shake .35s ease; }
+#history { display: flex; flex-direction: column; gap: 6px; max-height: 260px; overflow-y: auto; }
+#history .cells { gap: 6px; align-items: center; }
+#history .cell { width: 40px; height: 42px; font-size: 1.15em; }
+.num { width: 22px; color: var(--dim); font-size: .8em; text-align: right; }
+.pad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.pad button {
+    background: var(--panel2); border: 1px solid var(--border); color: var(--text);
+    border-radius: var(--radius); padding: 13px 0; font-size: 1.3em; font-weight: 700;
+}
+.pad button:disabled { opacity: .4; cursor: not-allowed; }
+.pad button:active:not(:disabled) { background: var(--border); }
+
+/* Fin de partie */
+.overlay {
+    position: fixed; inset: 0; background: rgba(0,0,0,.7); display: none;
+    align-items: center; justify-content: center; padding: 16px; z-index: 10;
+}
+.overlay.show { display: flex; }
+.result { max-width: 380px; text-align: center; animation: pop .25s cubic-bezier(.34,1.56,.64,1); }
+@keyframes pop { from { transform: scale(.85); opacity: 0; } }
+.r-title { font-size: 1.4em; font-weight: 800; letter-spacing: .05em; }
+.r-title.win { color: var(--green); } .r-title.lose { color: var(--red); }
+.r-icon { font-size: 2.4em; }
+.r-desc { color: var(--dim); }
+.record { color: var(--orange); font-weight: 700; font-size: .9em; }
+
+/* Stats */
+#screenStats { display: none; }
+.tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+@media (max-width: 480px) { .tiles { grid-template-columns: repeat(2, 1fr); } }
+.tile { background: var(--panel2); border: 1px solid var(--border); border-radius: 8px; padding: 12px; text-align: center; }
+.tile b { display: block; font-size: 1.5em; font-variant-numeric: tabular-nums; }
+.tile span { color: var(--dim); font-size: .75em; }
+table { width: 100%; border-collapse: collapse; font-size: .88em; font-variant-numeric: tabular-nums; }
+th, td { padding: 8px 6px; border-bottom: 1px solid var(--border); text-align: center; }
+th { color: var(--dim); font-weight: 600; font-size: .85em; }
+td:first-child, th:first-child { text-align: left; }
+.bars { display: flex; flex-direction: column; gap: 5px; }
+.bar-line { display: flex; align-items: center; gap: 8px; font-size: .82em; }
+.bar-line .k { width: 30px; text-align: right; color: var(--dim); }
+.bar-line .b { height: 18px; background: var(--accent); border-radius: 4px; min-width: 2px; }
+.bar-line .v { color: var(--dim); }
+.empty { color: var(--dim); text-align: center; font-size: .9em; padding: 10px; }
+.win-t { color: var(--green); } .lose-t { color: var(--red); }
+.hidden-file { display: none; }
+.filter {
+    background: var(--panel2); color: var(--text); border: 1px solid var(--border);
+    border-radius: 6px; padding: 6px 10px; font: inherit; font-size: .85em;
+}
+#history-list { display: flex; flex-direction: column; gap: 6px; }
+.game { background: var(--panel2); border: 1px solid var(--border); border-radius: 8px; }
+.game summary {
+    list-style: none; cursor: pointer; padding: 10px 12px; display: grid; align-items: center; gap: 10px;
+    grid-template-columns: 18px 1fr auto auto auto; font-size: .88em; font-variant-numeric: tabular-nums;
+}
+.game summary::-webkit-details-marker { display: none; }
+.game summary::before { content: '▸'; color: var(--dim); transition: transform .15s; }
+.game[open] summary::before { transform: rotate(90deg); }
+.game .meta { color: var(--dim); }
+.game .res { font-weight: 700; min-width: 64px; text-align: right; }
+.tries-detail { padding: 4px 12px 14px 40px; display: flex; flex-direction: column; gap: 6px; }
+.try-row { display: flex; align-items: center; gap: 5px; }
+.try-row .cell { width: 32px; height: 34px; font-size: .95em; border-width: 2px; border-radius: 6px; }
+.try-row .num { width: 26px; }
+.try-row .at { color: var(--dim); font-size: .78em; margin-left: 8px; font-variant-numeric: tabular-nums; }
+.try-row.secret .cell { opacity: .8; }
+.mini { display: flex; gap: 2px; }
+.mini i { width: 9px; height: 9px; border-radius: 2px; display: block; }
+@media (max-width: 520px) {
+    .game summary { grid-template-columns: 18px 1fr auto; }
+    .game summary .hide-sm { display: none; }
+    .tries-detail { padding-left: 12px; }
+}
+.nav { display: flex; gap: 8px; margin-bottom: 18px; }
+.nav button.on { border-color: var(--accent); }
+</style>
+</head>
+<body>
+
+<h1>💣 DÉMINAGE — CODE SECRET</h1>
+<p class="sub">Trouvez le code à 5 chiffres avant la fin du temps imparti</p>
+
+<div class="nav" id="nav">
+    <button class="btn-ghost on" id="navPlay" onclick="showScreen('settings')">Jouer</button>
+    <button class="btn-ghost" id="navStats" onclick="showScreen('stats')">📊 Statistiques</button>
+</div>
+
+<!-- ── Paramètres ─────────────────────────────────────────────── -->
+<div class="card" id="screenSettings">
+    <div class="label">Mode de jeu</div>
+    <div class="seg">
+        <button id="modeNormal" class="on hard" onclick="setMode('normal')">Mode Normal<small>couleurs seules · pas d'historique</small></button>
+        <button id="modeEasy" onclick="setMode('easy')">Mode Facile<small>historique complet visible</small></button>
+    </div>
+    <div class="label">Durée de la partie</div>
+    <div class="row" id="presets">
+        <button class="chip" data-sec="25">25 s</button>
+        <button class="chip" data-sec="30">30 s</button>
+        <button class="chip" data-sec="60">1 min</button>
+        <button class="chip" data-sec="90">1 min 30</button>
+        <button class="chip" data-sec="120">2 min</button>
+    </div>
+    <div class="time-line">
+        <input type="range" id="timeRange" min="5" max="600" step="5">
+        <input type="number" id="timeInput" min="5" max="600"> s
+    </div>
+    <div class="legend">
+        <span><i class="dot" style="background:var(--green)"></i>Bonne position</span>
+        <span><i class="dot" style="background:var(--orange)"></i>Présent, mauvaise place</span>
+        <span><i class="dot" style="background:var(--red)"></i>Absent du code</span>
+    </div>
+    <button class="btn-main" onclick="startGame()">COMMENCER</button>
+</div>
+
+<!-- ── Jeu ────────────────────────────────────────────────────── -->
+<div class="card" id="screenGame">
+    <div class="topbar">
+        <span class="badge" id="modeBadge"></span>
+        <span id="attempts"></span>
+        <button class="btn-ghost" style="padding:4px 10px;font-size:.85em" onclick="abandon()">Abandonner</button>
+    </div>
+    <div class="timer-wrap"><div class="timer-bar" id="timerBar"></div></div>
+    <div class="timer-value" id="timerValue"></div>
+    <div class="cells" id="lastResult"></div>
+    <div id="history"></div>
+    <div class="cells" id="currentRow"></div>
+    <div class="pad" id="pad"></div>
+</div>
+
+<!-- ── Statistiques ───────────────────────────────────────────── -->
+<div class="card wide" id="screenStats">
+    <div class="tiles" id="tiles"></div>
+    <div>
+        <div class="label" style="margin-bottom:8px">Par mode</div>
+        <div id="modeTable"></div>
+    </div>
+    <div>
+        <div class="label" style="margin-bottom:8px">Par durée</div>
+        <div id="durTable"></div>
+    </div>
+    <div>
+        <div class="label" style="margin-bottom:8px">Essais nécessaires (victoires)</div>
+        <div class="bars" id="dist"></div>
+    </div>
+    <div>
+        <div class="label" style="margin-bottom:8px">Historique des parties</div>
+        <div class="row" style="margin-bottom:10px">
+            <select id="fMode" class="filter" onchange="histShown = HIST_PAGE; renderHistory()">
+                <option value="">Tous les modes</option>
+                <option value="normal">Normal</option>
+                <option value="easy">Facile</option>
+            </select>
+            <select id="fRes" class="filter" onchange="histShown = HIST_PAGE; renderHistory()">
+                <option value="">Tous les résultats</option>
+                <option value="won">Réussies</option>
+                <option value="lost">Ratées / abandons</option>
+            </select>
+        </div>
+        <div id="history-list"></div>
+    </div>
+    <div class="row">
+        <button class="btn-ghost" onclick="exportStats()">⬇️ Exporter</button>
+        <button class="btn-ghost" onclick="document.getElementById('importFile').click()">⬆️ Importer</button>
+        <button class="btn-ghost btn-danger" onclick="resetStats()">🗑️ Effacer</button>
+        <input type="file" id="importFile" class="hidden-file" accept="application/json" onchange="importStats(this)">
+    </div>
+</div>
+
+<!-- ── Fin de partie ──────────────────────────────────────────── -->
+<div class="overlay" id="overlay">
+    <div class="card result">
+        <div class="r-icon" id="rIcon"></div>
+        <div class="r-title" id="rTitle"></div>
+        <div class="r-desc" id="rDesc"></div>
+        <div class="cells" id="rSecret"></div>
+        <div class="record" id="rRecord"></div>
+        <div class="row">
+            <button class="btn-main" style="flex:1" onclick="startGame()">Rejouer</button>
+            <button class="btn-ghost" style="flex:1" onclick="showScreen('stats')">Statistiques</button>
+            <button class="btn-ghost" style="flex:1" onclick="showScreen('settings')">Paramètres</button>
+        </div>
+    </div>
+</div>
+
+<script>
+// ── Réglages ───────────────────────────────────────────────────────
+const FLASH_MS      = 2500;            // affichage des chiffres après un essai (mode Normal)
+const STORE_KEY     = 'deminage.stats.v1';
+const PREFS_KEY     = 'deminage.prefs.v1';
+const MAX_GAMES     = 1000;            // parties gardées dans l'historique
+
+// ── État ───────────────────────────────────────────────────────────
+const DEFAULT_TIME = 25;               // durée par défaut (secondes)
+let mode = 'normal', totalTime = DEFAULT_TIME;
+let secret = [], input = [], cursor = 0, tries = 0, timeLeft = 0;
+let startedAt = 0, timerInt = null, flashTimeout = null;
+let active = false, locked = false, attemptsLog = [];
+
+const $ = id => document.getElementById(id);
+
+// ── Stockage (repli en mémoire si localStorage est bloqué) ─────────
+const memStore = {};
+const store = {
+    get(k)    { try { return localStorage.getItem(k); } catch { return memStore[k] ?? null; } },
+    set(k, v) { try { localStorage.setItem(k, v); } catch { memStore[k] = v; } },
+    del(k)    { try { localStorage.removeItem(k); } catch { delete memStore[k]; } },
+};
+function loadGames() {
+    try { return JSON.parse(store.get(STORE_KEY)) || []; }
+    catch { return []; }
+}
+function saveGames(games) {
+    store.set(STORE_KEY, JSON.stringify(games.slice(-MAX_GAMES)));
+}
+function savePrefs() {
+    store.set(PREFS_KEY, JSON.stringify({ mode, totalTime }));
+}
+function loadPrefs() {
+    try {
+        const p = JSON.parse(store.get(PREFS_KEY));
+        if (p) { mode = p.mode === 'easy' ? 'easy' : 'normal'; totalTime = p.totalTime || DEFAULT_TIME; }
+    } catch {}
+}
+
+// ── Paramètres ─────────────────────────────────────────────────────
+function setMode(m) {
+    mode = m;
+    $('modeNormal').className = m === 'normal' ? 'on hard' : '';
+    $('modeEasy').className   = m === 'easy' ? 'on' : '';
+    savePrefs();
+}
+function setTime(s) {
+    s = Math.max(5, Math.min(600, parseInt(s) || DEFAULT_TIME));
+    totalTime = s;
+    $('timeRange').value = s;
+    $('timeInput').value = s;
+    document.querySelectorAll('#presets .chip').forEach(b =>
+        b.classList.toggle('on', +b.dataset.sec === s));
+    savePrefs();
+}
+$('timeRange').addEventListener('input', e => setTime(e.target.value));
+$('timeInput').addEventListener('change', e => setTime(e.target.value));
+document.querySelectorAll('#presets .chip').forEach(b =>
+    b.addEventListener('click', () => setTime(b.dataset.sec)));
+
+function showScreen(name) {
+    if (active) stopGame();
+    $('overlay').classList.remove('show');
+    $('screenSettings').style.display = name === 'settings' ? 'flex' : 'none';
+    $('screenGame').style.display     = name === 'game' ? 'flex' : 'none';
+    $('screenStats').style.display    = name === 'stats' ? 'flex' : 'none';
+    $('nav').style.display            = name === 'game' ? 'none' : 'flex';
+    $('navPlay').classList.toggle('on', name === 'settings');
+    $('navStats').classList.toggle('on', name === 'stats');
+    if (name === 'stats') renderStats();
+}
+
+// ── Construction de l'écran de jeu ─────────────────────────────────
+function makeCells(container, n, cls) {
+    container.innerHTML = '';
+    for (let i = 0; i < n; i++) {
+        const c = document.createElement('div');
+        c.className = 'cell ' + (cls || '');
+        container.appendChild(c);
+    }
+    return [...container.children];
+}
+const curCells = makeCells($('currentRow'), 5, 'cur');
+curCells.forEach((c, i) => c.addEventListener('click', () => { if (active && !locked) { cursor = i; renderInput(); } }));
+const lastCells = makeCells($('lastResult'), 5);
+
+['7','8','9','4','5','6','1','2','3','⌫','0','↵'].forEach(k => {
+    const b = document.createElement('button');
+    b.textContent = k;
+    b.onclick = () => k === '⌫' ? del() : k === '↵' ? validate() : typeDigit(+k);
+    $('pad').appendChild(b);
+});
+
+// ── Partie ─────────────────────────────────────────────────────────
+function newCode() {
+    const pool = [0,1,2,3,4,5,6,7,8,9];
+    for (let i = pool.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [pool[i], pool[j]] = [pool[j], pool[i]];
+    }
+    return pool.slice(0, 5);
+}
+
+function startGame() {
+    showScreen('game');
+    secret = newCode();
+    input = [null,null,null,null,null]; cursor = 0; tries = 0; attemptsLog = [];
+    timeLeft = totalTime; startedAt = performance.now(); active = true;
+    clearTimeout(flashTimeout);
+
+    const easy = mode === 'easy';
+    $('history').innerHTML = '';
+    $('history').style.display    = easy ? 'flex' : 'none';
+    $('lastResult').style.display = easy ? 'none' : 'flex';
+    lastCells.forEach(c => { c.className = 'cell'; c.textContent = ''; });
+    $('modeBadge').textContent = easy ? 'Facile' : 'Normal';
+    $('modeBadge').className   = 'badge ' + (easy ? 'easy' : 'hard');
+    $('attempts').textContent  = '';
+
+    setLocked(false);
+    renderInput();
+    renderTimer();
+    timerInt = setInterval(() => {
+        timeLeft--;
+        renderTimer();
+        if (timeLeft <= 0) endGame(false);
+    }, 1000);
+}
+
+function stopGame() {
+    active = false;
+    clearInterval(timerInt); timerInt = null;
+    clearTimeout(flashTimeout);
+}
+
+function abandon() {
+    if (!active) return;
+    endGame(false, true);
+}
+
+function renderTimer() {
+    const pct = Math.max(0, timeLeft / totalTime) * 100;
+    const m = Math.floor(timeLeft / 60), s = timeLeft % 60;
+    const state = timeLeft <= totalTime * .2 ? ' danger' : timeLeft <= totalTime * .4 ? ' warn' : '';
+    $('timerBar').style.width = pct + '%';
+    $('timerBar').className   = 'timer-bar' + state;
+    $('timerValue').textContent = m > 0 ? m + ':' + String(s).padStart(2, '0') : timeLeft + ' s';
+    $('timerValue').className   = 'timer-value' + state;
+}
+
+function setLocked(v) {
+    locked = v;
+    document.querySelectorAll('#pad button').forEach(b => b.disabled = v);
+    renderInput();
+}
+
+function renderInput() {
+    curCells.forEach((c, i) => {
+        c.textContent = input[i] ?? '–';
+        c.className = 'cell cur' + (input[i] !== null ? ' filled' : '') +
+            (i === cursor && !locked ? ' focus' : '') + (locked ? ' locked' : '');
+    });
+}
+
+function typeDigit(d) {
+    if (!active || locked) return;
+    input[cursor] = d;
+    if (cursor < 4) cursor++;
+    renderInput();
+}
+function del() {
+    if (!active || locked) return;
+    if (input[cursor] === null && cursor > 0) cursor--;
+    input[cursor] = null;
+    renderInput();
+}
+
+document.addEventListener('keydown', e => {
+    if (!active || locked) return;
+    const k = e.key;
+    if (/^[0-9]$/.test(k))                       { e.preventDefault(); typeDigit(+k); }
+    else if (k === 'Enter')                      { e.preventDefault(); validate(); }
+    else if (k === 'Backspace' || k === 'Delete'){ e.preventDefault(); del(); }
+    else if (k === 'ArrowRight')                 { e.preventDefault(); cursor = (cursor + 1) % 5; renderInput(); }
+    else if (k === 'ArrowLeft')                  { e.preventDefault(); cursor = (cursor + 4) % 5; renderInput(); }
+});
+
+function evaluate(guess, code) {
+    const res = Array(5).fill('red'), c = [...code], g = [...guess];
+    for (let i = 0; i < 5; i++) if (g[i] === c[i]) { res[i] = 'green'; c[i] = g[i] = -1; }
+    for (let i = 0; i < 5; i++) {
+        if (g[i] === -1) continue;
+        const j = c.indexOf(g[i]);
+        if (j !== -1) { res[i] = 'orange'; c[j] = -1; }
+    }
+    return res;
+}
+
+function validate() {
+    if (!active || locked) return;
+    if (input.some(v => v === null)) {
+        const r = $('currentRow');
+        r.classList.remove('shake'); void r.offsetWidth; r.classList.add('shake');
+        return;
+    }
+    tries++;
+    const guess = [...input], colors = evaluate(guess, secret);
+    const won = colors.every(c => c === 'green');
+    attemptsLog.push({ g: guess.join(''), t: +((performance.now() - startedAt) / 1000).toFixed(2) });
+    $('attempts').textContent = 'Tentative ' + tries;
+
+    if (mode === 'easy') {
+        const row = document.createElement('div');
+        row.className = 'cells';
+        row.innerHTML = `<span class="num">${tries}</span>` +
+            guess.map((d, i) => `<div class="cell c-${colors[i]}">${d}</div>`).join('');
+        $('history').appendChild(row);
+        $('history').scrollTop = $('history').scrollHeight;
+    } else {
+        lastCells.forEach((c, i) => { c.className = 'cell c-' + colors[i]; c.textContent = guess[i]; });
+    }
+
+    if (won) return endGame(true);
+
+    input = [null,null,null,null,null]; cursor = 0;
+    if (mode === 'normal') {
+        setLocked(true);
+        flashTimeout = setTimeout(() => {
+            lastCells.forEach(c => c.textContent = '');
+            setLocked(false);
+        }, FLASH_MS);
+    } else {
+        renderInput();
+    }
+}
+
+function endGame(won, gaveUp = false) {
+    const elapsed = +((performance.now() - startedAt) / 1000).toFixed(2);
+    stopGame();
+    renderInput();
+
+    const games = loadGames();
+    const prevBest = bestTime(games.filter(g => g.won && g.mode === mode));
+    const game = {
+        date: Date.now(), mode, duration: totalTime, won, gaveUp,
+        tries, time: won ? elapsed : Math.min(elapsed, totalTime),
+        code: secret.join(''), attempts: attemptsLog
+    };
+    games.push(game);
+    saveGames(games);
+
+    $('rIcon').textContent  = won ? '🟢' : gaveUp ? '🏳️' : '💥';
+    $('rTitle').textContent = won ? 'CODE DÉMINÉ' : gaveUp ? 'ABANDON' : 'TEMPS ÉCOULÉ';
+    $('rTitle').className   = 'r-title ' + (won ? 'win' : 'lose');
+    $('rDesc').textContent  = won
+        ? `Trouvé en ${tries} tentative${tries > 1 ? 's' : ''} — ${fmtSec(elapsed)}`
+        : 'Le code secret était :';
+    $('rSecret').innerHTML = secret.map(d => `<div class="cell c-green">${d}</div>`).join('');
+    $('rRecord').textContent = won && (prevBest === null || elapsed < prevBest)
+        ? `🏆 Nouveau record en mode ${mode === 'easy' ? 'Facile' : 'Normal'} !` : '';
+    $('overlay').classList.add('show');
+}
+
+// ── Statistiques ───────────────────────────────────────────────────
+const avg = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : null;
+const pct = (a, b) => b ? Math.round(a / b * 100) + ' %' : '—';
+const fmtSec = s => s === null || s === undefined ? '—' : s >= 60
+    ? Math.floor(s / 60) + ' min ' + String(Math.round(s % 60)).padStart(2, '0') + ' s'
+    : s.toFixed(1).replace('.', ',') + ' s';
+const fmtNum = n => n === null ? '—' : n.toFixed(1).replace('.', ',');
+function bestTime(wins) { return wins.length ? Math.min(...wins.map(g => g.time)) : null; }
+
+function streaks(games) {
+    let cur = 0, best = 0;
+    for (const g of games) { cur = g.won ? cur + 1 : 0; best = Math.max(best, cur); }
+    return { cur, best };
+}
+
+function summary(list) {
+    const wins = list.filter(g => g.won);
+    return {
+        n: list.length, w: wins.length,
+        rate: pct(wins.length, list.length),
+        best: fmtSec(bestTime(wins)),
+        avgT: fmtSec(avg(wins.map(g => g.time))),
+        avgTries: fmtNum(avg(wins.map(g => g.tries))),
+        minTries: wins.length ? Math.min(...wins.map(g => g.tries)) : '—',
+    };
+}
+
+function table(rows) {
+    if (!rows.length) return '<div class="empty">Aucune partie pour l\'instant.</div>';
+    return `<table><tr><th></th><th>Parties</th><th>Réussite</th><th>Meilleur temps</th><th>Temps moyen</th><th>Essais moy.</th><th>Min essais</th></tr>` +
+        rows.map(([name, s]) => `<tr><td>${name}</td><td>${s.n}</td><td>${s.rate}</td><td>${s.best}</td><td>${s.avgT}</td><td>${s.avgTries}</td><td>${s.minTries}</td></tr>`).join('') +
+        '</table>';
+}
+
+function renderStats() {
+    const games = loadGames();
+    const wins = games.filter(g => g.won);
+    const st = streaks(games);
+    const totalPlayed = games.reduce((t, g) => t + g.time, 0);
+
+    $('tiles').innerHTML = [
+        [games.length, 'Parties'],
+        [pct(wins.length, games.length), 'Réussite'],
+        [st.cur, 'Série en cours'],
+        [st.best, 'Meilleure série'],
+        [fmtSec(bestTime(wins)), 'Meilleur temps'],
+        [fmtSec(totalPlayed), 'Temps de jeu total'],
+    ].map(([v, l]) => `<div class="tile"><b>${v}</b><span>${l}</span></div>`).join('');
+
+    $('modeTable').innerHTML = table(
+        [['Normal', 'normal'], ['Facile', 'easy']]
+            .map(([name, m]) => [name, games.filter(g => g.mode === m)])
+            .filter(([, l]) => l.length)
+            .map(([name, l]) => [name, summary(l)]));
+
+    const durs = [...new Set(games.map(g => g.duration))].sort((a, b) => a - b);
+    $('durTable').innerHTML = table(durs.map(d => [d < 60 ? d + ' s' : Math.floor(d / 60) + ' min' + (d % 60 ? ' ' + d % 60 : ''),summary(games.filter(g => g.duration === d))]));
+
+    const buckets = {};
+    wins.forEach(g => { const k = g.tries >= 10 ? '10+' : g.tries; buckets[k] = (buckets[k] || 0) + 1; });
+    const keys = [1,2,3,4,5,6,7,8,9,'10+'];
+    const max = Math.max(1, ...Object.values(buckets));
+    $('dist').innerHTML = wins.length
+        ? keys.map(k => `<div class="bar-line"><span class="k">${k}</span><div class="b" style="width:${(buckets[k] || 0) / max * 80}%"></div><span class="v">${buckets[k] || 0}</span></div>`).join('')
+        : '<div class="empty">Aucune victoire pour l\'instant.</div>';
+
+    histShown = HIST_PAGE;
+    renderHistory();
+}
+
+// ── Historique détaillé ────────────────────────────────────────────
+const HIST_PAGE = 20;
+let histShown = HIST_PAGE;
+
+function cellsHtml(digits, colors) {
+    return digits.map((d, i) => `<div class="cell c-${colors[i]}">${d}</div>`).join('');
+}
+
+function renderHistory() {
+    const fm = $('fMode').value, fr = $('fRes').value;
+    const list = loadGames().map((g, i) => ({ ...g, n: i + 1 })).reverse()
+        .filter(g => (!fm || g.mode === fm) && (!fr || (fr === 'won') === g.won));
+    if (!list.length) { $('history-list').innerHTML = '<div class="empty">Aucune partie.</div>'; return; }
+
+    $('history-list').innerHTML = list.slice(0, histShown).map(g => {
+        const code = String(g.code).split('').map(Number);
+        const atts = (g.attempts || []).map(a => {
+            const digits = String(a.g).split('').map(Number);
+            return { digits, colors: evaluate(digits, code), t: a.t };
+        });
+        const mini = atts.length
+            ? `<span class="mini">${atts[atts.length - 1].colors.map(c => `<i style="background:var(--${c})"></i>`).join('')}</span>` : '';
+        const rows = atts.map((a, i) => `
+            <div class="try-row"><span class="num">${i + 1}</span>${cellsHtml(a.digits, a.colors)}
+            <span class="at">à ${fmtSec(a.t)}</span></div>`).join('');
+        const secretRow = g.won ? '' : `
+            <div class="try-row secret"><span class="num">🔑</span>${cellsHtml(code, Array(5).fill('green'))}
+            <span class="at">code secret</span></div>`;
+        return `<details class="game">
+            <summary>
+                <span>#${g.n} · ${new Date(g.date).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })}
+                    <span class="meta">· ${g.mode === 'easy' ? 'Facile' : 'Normal'} · ${g.duration} s</span></span>
+                <span class="hide-sm">${mini}</span>
+                <span class="meta hide-sm">${g.tries} essai${g.tries > 1 ? 's' : ''} · ${fmtSec(g.time)}</span>
+                <span class="res ${g.won ? 'win-t' : 'lose-t'}">${g.won ? 'Réussi' : g.gaveUp ? 'Abandon' : 'Raté'}</span>
+            </summary>
+            <div class="tries-detail">${rows || '<div class="empty">Aucune tentative.</div>'}${secretRow}</div>
+        </details>`;
+    }).join('') + (list.length > histShown
+        ? `<button class="btn-ghost" onclick="histShown += HIST_PAGE; renderHistory()">Voir plus (${list.length - histShown} restantes)</button>` : '');
+}
+
+function exportStats() {
+    const blob = new Blob([JSON.stringify(loadGames(), null, 2)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'deminage-stats-' + new Date().toISOString().slice(0, 10) + '.json';
+    a.click();
+    URL.revokeObjectURL(a.href);
+}
+
+function importStats(el) {
+    const file = el.files[0];
+    if (!file) return;
+    file.text().then(txt => {
+        const data = JSON.parse(txt);
+        if (!Array.isArray(data)) throw new Error();
+        const merged = [...loadGames(), ...data.filter(g => g && g.date && g.mode)];
+        const uniq = [...new Map(merged.map(g => [g.date + g.code, g])).values()].sort((a, b) => a.date - b.date);
+        saveGames(uniq);
+        renderStats();
+        alert(`${data.length} partie(s) importée(s).`);
+    }).catch(() => alert('Fichier invalide.')).finally(() => el.value = '');
+}
+
+function resetStats() {
+    if (!confirm('Effacer toutes les statistiques ? Cette action est définitive.')) return;
+    store.del(STORE_KEY);
+    renderStats();
+}
+
+// ── Démarrage ──────────────────────────────────────────────────────
+loadPrefs();
+setMode(mode);
+setTime(totalTime);
+</script>
+</body>
+</html>
