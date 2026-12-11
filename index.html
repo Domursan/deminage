@@ -136,6 +136,16 @@ td:first-child, th:first-child { text-align: left; }
 .empty { color: var(--dim); text-align: center; font-size: .9em; padding: 10px; }
 .win-t { color: var(--green); } .lose-t { color: var(--red); }
 .hidden-file { display: none; }
+.manual-btn { min-width: 140px; }
+.manual-btn.win { border-color: rgba(34,197,94,.45); }
+.manual-btn.lose { border-color: rgba(239,68,68,.45); }
+.manual-btn:active { transform: scale(.97); }
+.game.manual summary { cursor: default; }
+.game.manual summary::before { content: '✎'; }
+.del-btn {
+    background: none; border: 0; color: var(--dim); font-size: 1em; padding: 0 2px; line-height: 1;
+}
+.del-btn:hover { color: var(--red); }
 .filter {
     background: var(--panel2); color: var(--text); border: 1px solid var(--border);
     border-radius: 6px; padding: 6px 10px; font: inherit; font-size: .85em;
@@ -162,6 +172,7 @@ td:first-child, th:first-child { text-align: left; }
 @media (max-width: 520px) {
     .game summary { grid-template-columns: 18px 1fr auto; }
     .game summary .hide-sm { display: none; }
+    .game.manual summary { grid-template-columns: 18px 1fr auto auto; }
     .tries-detail { padding-left: 12px; }
 }
 .nav { display: flex; gap: 8px; margin-bottom: 18px; }
@@ -236,12 +247,18 @@ td:first-child, th:first-child { text-align: left; }
         <div class="bars" id="dist"></div>
     </div>
     <div>
+        <div class="label" style="margin-bottom:8px">Ajouter une partie à la main</div>
+        <div class="row" style="margin-bottom:18px">
+            <button class="btn-ghost manual-btn win" onclick="addManual(true)">✅ Gagnée</button>
+            <button class="btn-ghost manual-btn lose" onclick="addManual(false)">❌ Perdue</button>
+        </div>
         <div class="label" style="margin-bottom:8px">Historique des parties</div>
         <div class="row" style="margin-bottom:10px">
             <select id="fMode" class="filter" onchange="histShown = HIST_PAGE; renderHistory()">
                 <option value="">Tous les modes</option>
                 <option value="normal">Normal</option>
                 <option value="easy">Facile</option>
+                <option value="manual">Manuelles</option>
             </select>
             <select id="fRes" class="filter" onchange="histShown = HIST_PAGE; renderHistory()">
                 <option value="">Tous les résultats</option>
@@ -557,12 +574,13 @@ function streaks(games) {
 }
 
 function summary(list) {
-    const wins = list.filter(g => g.won);
-    const losses = list.length - wins.length;
+    const allWins = list.filter(g => g.won);
+    const wins = allWins.filter(g => !g.manual);   // temps / essais : parties jouées ici seulement
+    const losses = list.length - allWins.length;
     return {
-        n: list.length, w: wins.length, l: losses,
-        rate: pct(wins.length, list.length),
-        ratio: ratio(wins.length, losses),
+        n: list.length, w: allWins.length, l: losses,
+        rate: pct(allWins.length, list.length),
+        ratio: ratio(allWins.length, losses),
         best: fmtSec(bestTime(wins)),
         avgT: fmtSec(avg(wins.map(g => g.time))),
         avgTries: fmtNum(avg(wins.map(g => g.tries))),
@@ -580,8 +598,10 @@ function table(rows) {
 function renderStats() {
     const games = loadGames();
     const wins = games.filter(g => g.won);
+    const played = games.filter(g => !g.manual);          // parties jouées sur la page
+    const playedWins = wins.filter(g => !g.manual);
     const st = streaks(games);
-    const totalPlayed = games.reduce((t, g) => t + g.time, 0);
+    const totalPlayed = played.reduce((t, g) => t + (g.time || 0), 0);
 
     const lost = games.filter(g => !g.won && !g.gaveUp).length;
     const gaveUp = games.filter(g => g.gaveUp).length;
@@ -591,27 +611,27 @@ function renderStats() {
         [`<span class="lose-t">${lost}</span> · <span class="lose-t">${gaveUp}</span>`, 'Ratées · Abandons'],
         [pct(wins.length, games.length), 'Taux de réussite'],
         [ratio(wins.length, lost + gaveUp), 'Ratio réussi / perdu'],
-        [fmtNum(avg(wins.map(g => g.tries))), 'Essais moyens'],
+        [fmtNum(avg(playedWins.map(g => g.tries))), 'Essais moyens'],
         [st.cur, 'Série en cours'],
         [st.best, 'Meilleure série'],
-        [fmtSec(bestTime(wins)), 'Meilleur temps'],
+        [fmtSec(bestTime(playedWins)), 'Meilleur temps'],
         [fmtSec(totalPlayed), 'Temps de jeu total'],
     ].map(([v, l]) => `<div class="tile"><b>${v}</b><span>${l}</span></div>`).join('');
 
     $('modeTable').innerHTML = table(
-        [['Normal', 'normal'], ['Facile', 'easy']]
+        [['Normal', 'normal'], ['Facile', 'easy'], ['Manuelles', 'manual']]
             .map(([name, m]) => [name, games.filter(g => g.mode === m)])
             .filter(([, l]) => l.length)
             .map(([name, l]) => [name, summary(l)]));
 
-    const durs = [...new Set(games.map(g => g.duration))].sort((a, b) => a - b);
-    $('durTable').innerHTML = table(durs.map(d => [d < 60 ? d + ' s' : Math.floor(d / 60) + ' min' + (d % 60 ? ' ' + d % 60 : ''),summary(games.filter(g => g.duration === d))]));
+    const durs = [...new Set(played.map(g => g.duration))].sort((a, b) => a - b);
+    $('durTable').innerHTML = table(durs.map(d => [d < 60 ? d + ' s' : Math.floor(d / 60) + ' min' + (d % 60 ? ' ' + d % 60 : ''),summary(played.filter(g => g.duration === d))]));
 
     const buckets = {};
-    wins.forEach(g => { const k = g.tries >= 10 ? '10+' : g.tries; buckets[k] = (buckets[k] || 0) + 1; });
+    playedWins.forEach(g => { const k = g.tries >= 10 ? '10+' : g.tries; buckets[k] = (buckets[k] || 0) + 1; });
     const keys = [1,2,3,4,5,6,7,8,9,'10+'];
     const max = Math.max(1, ...Object.values(buckets));
-    $('dist').innerHTML = wins.length
+    $('dist').innerHTML = playedWins.length
         ? keys.map(k => `<div class="bar-line"><span class="k">${k}</span><div class="b" style="width:${(buckets[k] || 0) / max * 80}%"></div><span class="v">${buckets[k] || 0}</span></div>`).join('')
         : '<div class="empty">Aucune victoire pour l\'instant.</div>';
 
@@ -634,6 +654,13 @@ function renderHistory() {
     if (!list.length) { $('history-list').innerHTML = '<div class="empty">Aucune partie.</div>'; return; }
 
     $('history-list').innerHTML = list.slice(0, histShown).map(g => {
+        if (g.manual) return `<div class="game manual"><summary>
+                <span>#${g.n} · ${new Date(g.date).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })}
+                    <span class="meta">· Manuelle</span></span>
+                <span class="hide-sm"></span>
+                <button class="del-btn" title="Supprimer cette partie" onclick="deleteManual(${g.date})">✕</button>
+                <span class="res ${g.won ? 'win-t' : 'lose-t'}">${g.won ? 'Gagnée' : 'Perdue'}</span>
+            </summary></div>`;
         const code = String(g.code).split('').map(Number);
         const atts = (g.attempts || []).map(a => {
             const digits = String(a.g).split('').map(Number);
@@ -659,6 +686,20 @@ function renderHistory() {
         </details>`;
     }).join('') + (list.length > histShown
         ? `<button class="btn-ghost" onclick="histShown += HIST_PAGE; renderHistory()">Voir plus (${list.length - histShown} restantes)</button>` : '');
+}
+
+// ── Parties ajoutées à la main (juste gagné / perdu) ───────────────
+function addManual(won) {
+    const games = loadGames();
+    games.push({ date: Date.now(), mode: 'manual', manual: true, won, gaveUp: false,
+                 duration: null, tries: null, time: null, code: '', attempts: [] });
+    saveGames(games);
+    renderStats();
+}
+function deleteManual(date) {
+    if (!confirm('Supprimer cette partie manuelle ?')) return;
+    saveGames(loadGames().filter(g => !(g.manual && g.date === date)));
+    renderStats();
 }
 
 function exportStats() {
